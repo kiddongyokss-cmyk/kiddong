@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>식품표시 자동 검사</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* 결재 서류형: 상단 판정 요약 → 등급별 지적표 → 근거·범위 */
+:root{
+  --bg:#f6f8f8; --paper:#ffffff; --fg:#1b2526; --muted:#5d6b6c; --line:#d8e0e0;
+  --accent:#0e7c8c;
+  --red:#c62828; --red-bg:#fdecea; --amber:#a35f00; --amber-bg:#fff4e0; --blue:#2453a6; --blue-bg:#e9f0fc; --green:#2e7d32; --green-bg:#e8f5e9;
+  --f-body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#111819; --paper:#182224; --fg:#e3ebeb; --muted:#9aabac; --line:#2c3a3c; --accent:#4cc3d3;
+  --red:#ff8a80; --red-bg:#3a1d1c; --amber:#ffc266; --amber-bg:#3a2d14; --blue:#9cbcff; --blue-bg:#1b2a45; --green:#8fd694; --green-bg:#1b3320; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111819; --paper:#182224; --fg:#e3ebeb; --muted:#9aabac; --line:#2c3a3c; --accent:#4cc3d3;
+  --red:#ff8a80; --red-bg:#3a1d1c; --amber:#ffc266; --amber-bg:#3a2d14; --blue:#9cbcff; --blue-bg:#1b2a45; --green:#8fd694; --green-bg:#1b3320; color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.6}
+.wrap{max-width:1040px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+header{display:grid;gap:6px}
+.eyebrow{font-size:12px;letter-spacing:.08em;color:var(--accent);font-weight:700}
+h1{font-size:26px;margin:0;text-wrap:balance;line-height:1.3}
+.meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 16px}
+.verdict{background:var(--paper);border:1px solid var(--line);border-left:6px solid var(--red);border-radius:6px;padding:18px 20px;display:grid;gap:12px}
+.verdict strong{font-size:18px}
+.counts{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:13px;font-weight:700;padding:4px 12px;border-radius:999px;font-variant-numeric:tabular-nums}
+.c-red{background:var(--red-bg);color:var(--red)} .c-amb{background:var(--amber-bg);color:var(--amber)} .c-blu{background:var(--blue-bg);color:var(--blue)} .c-grn{background:var(--green-bg);color:var(--green)}
+section{display:grid;gap:12px}
+h2{font-size:18px;margin:0;display:flex;align-items:center;gap:10px}
+.note{color:var(--muted);font-size:13px;margin:0}
+.tbl{overflow-x:auto;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-size:12px;color:var(--muted);font-weight:500;background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.n{font-family:var(--f-mono);color:var(--muted);width:2.5em}
+.err{color:var(--red);font-weight:700}
+.fix{color:var(--green);font-weight:500}
+.law{font-size:12.5px;color:var(--muted)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.step{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:14px 16px;display:grid;gap:4px;min-width:0}
+.step b{font-size:13px;color:var(--muted);font-weight:500}
+.step span{font-weight:700}
+.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+ul{margin:0;padding-left:20px;display:grid;gap:4px}
+.foot{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:16px;display:grid;gap:6px}
+/* 업로드 검사 도구 */
+.tool{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:20px;display:grid;gap:16px}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.drop{border:1.5px dashed var(--line);border-radius:6px;padding:14px;display:grid;gap:6px;cursor:pointer;min-width:0;background:var(--bg)}
+.drop:hover,.drop.over{border-color:var(--accent)}
+.drop:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.drop.ok{border-style:solid;border-color:var(--accent)}
+.drop b{font-size:14px}
+.drop small{color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+select,button{font:inherit;font-size:14px;padding:7px 12px;border-radius:6px;border:1px solid var(--line);background:var(--paper);color:var(--fg)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--paper);font-weight:700;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.status{font-size:13px;color:var(--muted)}
+#out{display:grid;gap:16px}
+.empty{color:var(--muted);font-size:14px;border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--bg)}
+.prev{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media (max-width:720px){.prev{grid-template-columns:minmax(0,1fr)}}
+.prev img{width:100%;border:1px solid var(--line);border-radius:6px;cursor:zoom-in}
+.txt{font-size:13px;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:12px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:420px;overflow:auto}
+.zoom{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:20;overflow:auto;padding:calc(16px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) 16px max(16px,env(safe-area-inset-left,0px));cursor:zoom-out}
+.zoom img{max-width:none;width:200%}
+.divider{font-size:13px;color:var(--muted);letter-spacing:.06em;border-top:1px solid var(--line);padding-top:16px}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">품질안전팀 · 식품표시 검토 AGENT</div>
+  <h1>식품표시 자동 검사</h1>
+  <div class="meta"><span>배합기준서(PDF) · 포장재 표시문안(엑셀) · 디자인(이미지) 대조</span><span>근거: 식품등의 표시기준 제2025-60호 (2025.08.29 시행)</span></div>
+</header>
+
+<section class="tool" aria-labelledby="tool-h">
+  <h2 id="tool-h">파일 올리기</h2>
+  <p class="note">파일 3개를 올리면 배합비 합계, 함량 %, 원재료 순서, 식품유형, 소비기한을 자동으로 대조합니다. 파일은 이 브라우저 안에서만 읽고 어디로도 보내지 않습니다.</p>
+  <div class="drops">
+    <label class="drop" id="d-pdf"><b>① 배합기준서</b><small>PDF (텍스트 PDF)</small><small class="fn">선택 또는 끌어놓기</small><input type="file" id="f-pdf" accept=".pdf,application/pdf"></label>
+    <label class="drop" id="d-xls"><b>② 포장재 표시문안</b><small>엑셀 (.xlsx)</small><small class="fn">선택 또는 끌어놓기</small><input type="file" id="f-xls" accept=".xlsx,.xls"></label>
+    <label class="drop" id="d-img"><b>③ 디자인</b><small>JPG / PNG (미리보기·육안 대조용)</small><small class="fn">선택 또는 끌어놓기</small><input type="file" id="f-img" accept="image/*"></label>
+  </div>
+  <div class="row">
+    <label for="sheet">표시문안 시트</label>
+    <select id="sheet" disabled><option>엑셀을 먼저 올리세요</option></select>
+    <button class="primary" id="run" disabled>검사 실행</button>
+    <button id="dl-xlsx" disabled>결과 엑셀 다운로드</button>
+    <span class="status" id="status" role="status">배합기준서와 표시문안이 있으면 검사할 수 있습니다.</span>
+  </div>
+  <div id="out"><div class="empty">아직 검사한 파일이 없습니다. 배합기준서와 표시문안을 올리고 검사를 실행하면, 결과가 위반 · 주의 · 확인필요 · 통과 순으로 여기에 나옵니다.</div></div>
+</section>
+
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const files={pdf:null,xls:null,img:null};
+let lastF=null,lastMeta='';
+/* 다운로드: 결과 엑셀 (검사 후에만) */
+(()=>{
+  const say=t=>{$('status').textContent=t};
+  const save=(filename,data)=>{const u=URL.createObjectURL(new Blob([data]));const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);say(filename+' 을(를) 내려받았습니다.')};
+  $('dl-xlsx').onclick=()=>{
+    if(!lastF){say('먼저 검사를 실행하세요.');return}
+    const rows=lastF.map(f=>[f.g,f.stage,f.item,f.msg,f.basis]);
+    const ws=XLSX.utils.aoa_to_sheet([['자동 검사 · '+lastMeta],[],['판정','단계','항목','내용','근거'],...rows]);
+    ws['!cols']=[{wch:9},{wch:7},{wch:26},{wch:70},{wch:36}];
+    const wbo=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wbo,ws,'검토결과');
+    save('표시검토_자동검사_'+new Date().toISOString().slice(0,10)+'.xlsx',new Uint8Array(XLSX.write(wbo,{bookType:'xlsx',type:'array'})));
+  };
+})();
+let wb=null;
+const TOL=0.01;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s??'').replace(/\s+/g,'');
+const strip=s=>norm(s).replace(/[\(\[\{].*$/,'');
+const isNum=s=>/^\d+(\.\d+)?$/.test(s);
+
+/* 업로드 */
+[['pdf','f-pdf','d-pdf'],['xls','f-xls','d-xls'],['img','f-img','d-img']].forEach(([k,inp,box])=>{
+  const el=$(inp),d=$(box);
+  const set=f=>{if(!f)return;files[k]=f;d.classList.add('ok');d.querySelector('.fn').textContent=f.name;if(k==='xls')loadXls();ready();};
+  el.addEventListener('change',()=>set(el.files[0]));
+  d.addEventListener('dragover',e=>{e.preventDefault();d.classList.add('over')});
+  d.addEventListener('dragleave',()=>d.classList.remove('over'));
+  d.addEventListener('drop',e=>{e.preventDefault();d.classList.remove('over');set(e.dataTransfer.files[0])});
+});
+function ready(){$('run').disabled=!(files.pdf&&files.xls&&wb);}
+async function loadXls(){
+  try{
+    wb=XLSX.read(await files.xls.arrayBuffer(),{type:'array'});
+    const s=$('sheet');s.innerHTML='';
+    wb.SheetNames.forEach(n=>{const o=document.createElement('option');o.textContent=n;s.appendChild(o)});
+    const pick=wb.SheetNames.find(n=>/표시문안/.test(n));if(pick)s.value=pick;
+    s.disabled=false;$('status').textContent='시트를 고른 뒤 검사를 실행하세요. 디자인과 같은 포장 단위의 시트를 고르세요.';
+  }catch(e){wb=null;$('status').textContent='엑셀을 읽지 못했습니다: '+e.message;}
+  ready();
+}
+$('run').addEventListener('click',run);
+$('sheet').addEventListener('change',()=>{if($('out').dataset.done)run()});
+
+/* 배합기준서 PDF 파싱 */
+async function parsePdf(file){
+  pdfjsLib.GlobalWorkerOptions.workerSrc='';
+  const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
+  const lines=[];
+  for(let p=1;p<=doc.numPages;p++){
+    const tc=await (await doc.getPage(p)).getTextContent();
+    const items=tc.items.filter(i=>i.str.trim()).map(i=>({s:i.str.trim(),x:i.transform[4],c:i.transform[4]+(i.width||0)/2,y:i.transform[5],p}));
+    items.sort((a,b)=>b.y-a.y||a.x-b.x);
+    for(const it of items){
+      let L=lines.find(l=>l.p===p&&Math.abs(l.y-it.y)<3);
+      if(!L){L={p,y:it.y,items:[]};lines.push(L)}
+      L.items.push(it);
+    }
+  }
+  lines.sort((a,b)=>a.p-b.p||b.y-a.y);
+  lines.forEach(l=>{l.items.sort((a,b)=>a.x-b.x);l.text=l.items.map(i=>i.s).join(' ')});
+  const allText=lines.map(l=>l.text).join('\n');
+  if(!allText.trim())return{error:'텍스트가 없는 PDF(스캔본)입니다. 원본 텍스트 PDF가 필요합니다.'};
+  const hdr=lines.find(l=>/제품명/.test(norm(l.text))&&/배합비/.test(l.text));
+  if(!hdr)return{error:'"제품명"과 "배합비" 머리글을 찾지 못했습니다.'};
+  /* 머리글 칸 중심 좌표: 원료코드 · 제품명 · 식품유형 · 배합비(카테고리) · 배합비(제품) */
+  const hc=re=>hdr.items.filter(i=>re.test(norm(i.s))).map(i=>i.c);
+  const ratio=hc(/배합비/);
+  const cols={code:hc(/원료|코드/)[0],name:hc(/제품명/)[0],type:hc(/^식품/)[0],cat:ratio[0],pct:ratio[1]};
+  if(cols.name==null||cols.cat==null||cols.pct==null)return{error:'배합기준서 머리글(제품명, 배합비 2열)을 찾지 못했습니다.'};
+  const keys=Object.keys(cols).filter(k=>cols[k]!=null);
+  const span=cols.pct-cols.cat;
+  const colOf=it=>{if(it.c>cols.pct+span)return null;return keys.reduce((a,k)=>Math.abs(cols[k]-it.c)<Math.abs(cols[a]-it.c)?k:a)};
+  const rows=[],sections=[];let sec=null;
+  for(const l of lines){
+    const t=norm(l.text);
+    if(/^원료:/.test(t)){sec={name:t.replace(/^원료:/,'').split('*')[0].slice(0,12),rows:[]};sections.push(sec);continue}
+    const cell={};l.items.forEach(it=>{const k=colOf(it);if(k)(cell[k]=cell[k]||[]).push(it.s)});
+    const cat=(cell.cat||[]).find(isNum),pct=(cell.pct||[]).find(isNum);
+    if(cat==null||pct==null)continue;
+    const code=(cell.code||[]).join('');
+    if(!(/[A-Za-z]/.test(code)&&/\d/.test(code)))continue;  /* 원료코드가 있는 행만 원료로 인정 (소계·총계 제외) */
+    const name=(cell.name||[]).join(' ');if(!name)continue;
+    const r={name,type:(cell.type||[]).join(' '),cat:+cat,pct:+pct,sec:sec?sec.name:'(구분 없음)'};
+    rows.push(r);if(sec)sec.rows.push(r);
+  }
+  let ftype=null;const fl=lines.find(l=>/식품유형/.test(norm(l.text))&&!/제품명/.test(norm(l.text)));
+  if(fl){const after=fl.items.filter(i=>!/식품유형/.test(norm(i.s))).map(i=>i.s).join(' ').trim();ftype=after||null;}
+  if(!ftype){const i=lines.findIndex(l=>/^식품유형$/.test(norm(l.text)));if(i>=0&&lines[i+1])ftype=lines[i+1].text;}
+  const m=allText.replace(/\s+/g,'').match(/소비기한(\d+)개월/);
+  return{rows,sections,ftype,shelf:m?+m[1]:null};
+}
+
+/* 표시문안 엑셀 파싱 */
+function parseSheet(name){
+  const a=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:null});
+  const get=(re,skip)=>{for(const r of a){if(!r)continue;for(let c=0;c<r.length;c++){const v=r[c];if(typeof v==='string'&&re.test(norm(v))&&!(skip&&skip.test(norm(v)))){for(let k=c+1;k<r.length;k++){if(r[k]!=null&&String(r[k]).trim())return String(r[k]).trim()}}}}return null};
+  const all=a.map(r=>(r||[]).filter(v=>v!=null).join(' ')).join('\n');
+  const sm=all.replace(/\s+/g,'').match(/제조일로부터(\d+)개월/);
+  return{
+    product:get(/^제품명/,/원재료/),
+    ftype:get(/^식품유형/),
+    content:get(/^내용량/),
+    ingr:get(/^원재료명/),
+    special:get(/특정성분/),
+    shelfText:get(/^소비기한/),
+    shelf:sm?+sm[1]:null
+  };
+}
+function splitTop(s){const out=[];let d=0,cur='';for(const ch of String(s)){if('([{'.includes(ch))d++;if(')]}'.includes(ch))d--;if(ch===','&&d===0){out.push(cur.trim());cur=''}else cur+=ch}if(cur.trim())out.push(cur.trim());return out}
+
+/* 이름 대조 */
+function score(label,r){
+  const n=strip(label),m=strip(r.name),t=strip(r.type);
+  if(!n)return 0;
+  if(m===n)return 4;
+  if(t===n)return 3.5;
+  if(m.endsWith(n))return 3;
+  if(m.startsWith(n)||n.startsWith(m))return 2;
+  if(m.includes(n)||n.includes(m))return 1;
+  if(n.length>=3&&m.slice(0,3)===n.slice(0,3))return .5;
+  return 0;
+}
+function match(label,rows,used){
+  let best=null,bs=0;
+  rows.forEach(r=>{if(used.has(r))return;const s=score(label,r);if(s>bs){bs=s;best=r}});
+  return best;
+}
+
+/* 검사 */
+async function run(){
+  $('run').disabled=true;$('status').textContent='검사 중…';
+  const F=[];const add=(g,stage,item,msg,basis)=>F.push({g,stage,item,msg,basis});
+  let P,S;
+  try{P=await parsePdf(files.pdf)}catch(e){P={error:'PDF를 읽지 못했습니다: '+e.message}}
+  S=parseSheet($('sheet').value);
+  const sheetName=$('sheet').value;
+
+  if(P.error){add('확인필요','1단계','배합기준서 판독',P.error,'기획서 8장');render(F,P,S);return}
+  if(!P.rows.length){add('확인필요','1단계','배합기준서 판독','원재료 행(원료코드 + 배합비 2열)을 찾지 못했습니다. 양식을 확인하세요.','기획서 8장');render(F,P,S);return}
+
+  /* 1단계 */
+  let stop=false;
+  P.sections.forEach(s=>{
+    if(!s.rows.length)return;
+    const sum=s.rows.reduce((a,r)=>a+r.cat,0);
+    if(Math.abs(sum-100)>TOL){add('위반','1단계',`카테고리 소계 · ${s.name}`,`카테고리 배합비 합계 ${sum.toFixed(3)}% (100%여야 함)`,'배합기준서 내부 정합성 (기획서 7.1)');stop=true}
+    else add('통과','1단계',`카테고리 소계 · ${s.name}`,`${sum.toFixed(3)}%`,'');
+  });
+  const total=P.rows.reduce((a,r)=>a+r.pct,0);
+  if(Math.abs(total-100)>TOL){add('위반','1단계','전체 합계',`제품 기준 배합비 합계 ${total.toFixed(3)}% (100%여야 함)`,'배합기준서 내부 정합성 (기획서 7.1)');stop=true}
+  else add('통과','1단계','전체 합계',`${total.toFixed(3)}%`,'');
+  add('확인필요','1단계','식품유형 적합성',`배합기준서 식품유형: ${P.ftype||'찾지 못함'}. 식품공전 정의와의 적합성은 담당자 판단 필요`,'식품의 기준 및 규격');
+
+  if(stop){add('확인필요','2단계','이후 단계','배합비 합계 오류로 2·3단계 검토를 중단했습니다. 배합기준서를 수정해 주세요.','기획서 8장');render(F,P,S,sheetName);return}
+
+  /* 2단계: 식품유형, 소비기한 */
+  if(!S.ftype)add('위반','2단계','식품유형','표시문안에서 식품유형을 찾지 못했습니다 (필수 표시사항)','식품등의 표시기준 Ⅱ.1.가.2)');
+  else if(P.ftype&&norm(S.ftype)!==norm(P.ftype))add('위반','2단계','식품유형',`표시문안 "${S.ftype}" ≠ 배합기준서 "${P.ftype}"`,'배합기준서 대조 (기획서 7.2)');
+  else add('통과','2단계','식품유형',S.ftype,'');
+  if(P.shelf!=null&&S.shelf!=null){
+    if(P.shelf!==S.shelf)add('위반','2단계','소비기한 설정',`표시문안 "제조일로부터 ${S.shelf}개월" ≠ 배합기준서 ${P.shelf}개월`,'배합기준서 대조 · 식품등의 표시기준 Ⅲ.1.자.2)라)');
+    else add('통과','2단계','소비기한 설정',`${S.shelf}개월 일치`,'');
+  }else add('확인필요','2단계','소비기한 설정',`배합기준서 ${P.shelf??'?'}개월 / 표시문안 ${S.shelf??'?'}개월 — 한쪽 값을 찾지 못함`,'');
+
+  /* 2단계: 함량 % */
+  const methods=new Set();
+  if(S.special){
+    const used=new Set();
+    splitTop(S.special).forEach(part=>{
+      const base=part.replace(/[\(\[\{].*$/,'');
+      const mm=base.match(/^(.*?)\s*(\d+(?:\.\d+)?)\s*%\s*$/);if(!mm)return;
+      const nm=mm[1].trim(),v=+mm[2],dec=(mm[2].split('.')[1]||'').length,f=10**dec;
+      const r=match(nm,P.rows,used);
+      if(!r){add('확인필요','2단계',`함량 · ${nm}`,`표시 ${v}% — 배합기준서에서 대응 원료를 찾지 못함`,'');return}
+      used.add(r);
+      const fl=Math.floor(r.pct*f+1e-9)/f,rd=Math.round(r.pct*f)/f;
+      if(Math.abs(v-r.pct)<1e-9){add('통과','2단계',`함량 · ${nm}`,`${v}% = 배합기준서 ${r.name} ${r.pct}%`,'')}
+      else if(Math.abs(v-fl)<1e-9||Math.abs(v-rd)<1e-9){const how=Math.abs(v-fl)<1e-9&&Math.abs(v-rd)>1e-9?'버림':Math.abs(v-rd)<1e-9&&Math.abs(v-fl)>1e-9?'반올림':'버림·반올림 동일';if(how!=='버림·반올림 동일')methods.add(how);add('통과','2단계',`함량 · ${nm}`,`${v}% ← 배합기준서 ${r.name} ${r.pct}% (${how})`,'')}
+      else add('위반','2단계',`함량 · ${nm}`,`표시 ${v}% ≠ 배합기준서 ${r.name} ${r.pct}%`,'배합기준서 대조 (기획서 7.2)');
+    });
+    if(methods.size>1)add('주의','2단계','함량 끝자리 처리','버림과 반올림이 섞여 있습니다. 사내 기준 하나로 통일하세요.','');
+  }else add('확인필요','2단계','함량 표시','표시문안에서 "특정성분" 함량 칸을 찾지 못했습니다.','');
+
+  /* 2단계: 원재료 순서·누락 */
+  if(!S.ingr)add('위반','2단계','원재료명','표시문안에서 원재료명을 찾지 못했습니다 (필수 표시사항)','식품등의 표시기준 Ⅱ.1.가.2)');
+  else{
+    const used=new Set(),seq=[];
+    splitTop(S.ingr).forEach(part=>{
+      const nm=part.replace(/[\(\[\{].*$/,'').trim();
+      if(/향료/.test(nm)){const fr=P.rows.filter(r=>!used.has(r)&&/향료/.test(r.type+r.name));fr.forEach(r=>used.add(r));if(fr.length){seq.push({nm,pct:fr.reduce((a,r)=>a+r.pct,0),src:fr.map(r=>r.name).join(' + ')});return}}
+      const r=match(nm,P.rows,used);
+      if(r){used.add(r);seq.push({nm,pct:r.pct,src:r.name})}
+      else{seq.push({nm,pct:null});add('확인필요','2단계',`원재료 · ${nm}`,'배합기준서에서 대응 원료를 찾지 못함','')}
+    });
+    P.rows.filter(r=>!used.has(r)).forEach(r=>add('위반','2단계',`원재료 누락 · ${r.name}`,`배합기준서 원료(${r.pct}%)가 원재료명에 없습니다`,'식품등의 표시기준 별지1 1.바.1)가)'));
+    let bad=false,seenSmall=false,prev=Infinity;
+    seq.forEach(s=>{if(s.pct==null)return;
+      if(s.pct>=2){if(seenSmall||s.pct>prev+1e-9){bad=true;add('위반','2단계',`원재료 순서 · ${s.nm}`,`${s.pct.toFixed(3)}%가 앞 원재료보다 많거나 2% 미만 원재료 뒤에 있습니다`,'식품등의 표시기준 별지1 1.바.1)가)')}prev=s.pct}
+      else seenSmall=true;});
+    if(!bad)add('통과','2단계','원재료 표시 순서',seq.filter(s=>s.pct!=null).map(s=>`${s.nm} ${s.pct.toFixed(3)}%`).join(' > ')+' (2% 미만은 순서 무관)','');
+  }
+
+  /* 3단계 */
+  if(files.img)add('확인필요','3단계','디자인 대조','문안 일치·배치·과대광고·알레르기 표시는 페이지에서 글자를 판독할 수 없어 육안 대조가 필요합니다. 아래 미리보기와 표시문안 텍스트를 나란히 확인하세요. 정밀 검토는 Claude Code에 요청하세요.','기획서 7.3');
+  else add('확인필요','3단계','디자인 대조','디자인 파일이 없습니다.','');
+
+  render(F,P,S,sheetName);
+}
+
+/* 결과 표시 */
+const GC={'위반':'c-red','주의':'c-amb','확인필요':'c-blu','통과':'c-grn'};
+function render(F,P,S,sheetName){
+  const out=$('out');out.dataset.done='1';lastF=F;lastMeta=[files.pdf?.name,files.xls?.name+(sheetName?' ['+sheetName+']':''),files.img?.name].filter(Boolean).join(' · ');
+  const cnt=g=>F.filter(f=>f.g===g).length;
+  const v=cnt('위반');
+  let h=`<div class="verdict" style="border-left-color:var(${v?'--red':'--green'})"><strong>${v?`결재 불가: 위반 ${v}건`:'위반 없음: 주의·확인필요 처리 후 결재'}</strong>
+  <div class="counts">${['위반','주의','확인필요','통과'].map(g=>`<span class="chip ${GC[g]}">${g} ${cnt(g)}</span>`).join('')}</div>
+  <p class="note">${esc(files.pdf?.name)} · ${esc(files.xls?.name)}${sheetName?` [${esc(sheetName)}]`:''}${files.img?' · '+esc(files.img.name):''}</p></div>`;
+  ['위반','주의','확인필요','통과'].forEach(g=>{
+    const rows=F.filter(f=>f.g===g);if(!rows.length)return;
+    h+=`<section><h2><span class="chip ${GC[g]}">${g}</span></h2><div class="tbl"><table><thead><tr><th>단계</th><th>항목</th><th>내용</th><th>근거</th></tr></thead><tbody>`+
+      rows.map(f=>`<tr><td>${f.stage}</td><td>${esc(f.item)}</td><td class="${g==='위반'?'err':''}">${esc(f.msg)}</td><td class="law">${esc(f.basis)}</td></tr>`).join('')+`</tbody></table></div></section>`;
+  });
+  if(P&&P.rows&&P.rows.length){
+    h+=`<section><h2>배합기준서에서 읽은 원료</h2><p class="note">읽은 값이 원본과 다르면 검사 결과도 틀립니다. 먼저 이 표를 확인하세요.</p><div class="tbl"><table><thead><tr><th>구분</th><th>원료</th><th>식품유형</th><th>카테고리 %</th><th>제품 %</th></tr></thead><tbody>`+
+      P.rows.map(r=>`<tr><td>${esc(r.sec)}</td><td>${esc(r.name)}</td><td>${esc(r.type)}</td><td class="num">${r.cat}</td><td class="num">${r.pct}</td></tr>`).join('')+`</tbody></table></div></section>`;
+  }
+  const txt=S?['제품명: '+(S.product||'-'),'식품유형: '+(S.ftype||'-'),'내용량: '+(S.content||'-'),'소비기한: '+(S.shelfText||'-')+(S.shelf?` (제조일로부터 ${S.shelf}개월)`:''),'함량 표시: '+(S.special||'-'),'원재료명: '+(S.ingr||'-')].join('\n\n'):'';
+  h+=`<section><h2>디자인 육안 대조</h2><div class="prev"><div>${files.img?`<img id="pimg" alt="업로드한 디자인 미리보기">`:'<div class="empty">디자인 파일을 올리면 여기에 표시됩니다.</div>'}</div><div class="txt">${esc(txt)}</div></div><p class="note">이미지를 누르면 크게 볼 수 있습니다.</p></section>`;
+  h+=`<p class="note">자동 검사는 계산으로 확인되는 항목만 다룹니다. 법령 해석, 과대광고, 디자인 글자 판독, 최신 법령 조회는 Claude Code 검토가 필요합니다. 최종 판단과 결재 책임은 품질팀에 있습니다.</p>`;
+  out.innerHTML=h;
+  if(files.img){const img=$('pimg'),u=URL.createObjectURL(files.img);img.src=u;img.onclick=()=>{const z=document.createElement('div');z.className='zoom';z.innerHTML=`<img src="${u}" alt="디자인 확대">`;z.onclick=()=>z.remove();document.body.appendChild(z)}}
+  $('status').textContent='검사를 마쳤습니다.';$('dl-xlsx').disabled=false;ready();
+}
+})();
+</script>
+
+</body>
+</html>
