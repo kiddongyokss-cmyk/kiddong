@@ -1,0 +1,9 @@
+# 실제 회사 데이터가 들어간 검토 결과 (커밋 금지)
+review/
+*_검토.*
+*.pdf
+*.xlsx
+*.jpg
+*.png
+__pycache__/
+.env
